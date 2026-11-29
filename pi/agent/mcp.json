@@ -11,7 +11,8 @@
         "-y",
         "@drawio/mcp"
       ],
-      "exposure": "direct"
+      "exposure": "direct",
+      "enabled": false
     }
   }
 }

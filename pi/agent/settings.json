@@ -14,7 +14,8 @@
     "npm:@ff-labs/pi-fff",
     "npm:pi-undo-redo",
     "npm:pi-btw",
-    "npm:pi-goal-x"
+    "npm:pi-goal-x",
+    "npm:pi-context-view"
   ],
   "lastChangelogVersion": "1.7.0",
   "theme": "catppuccin-latte-lavender/catppuccin-mocha-lavender",
@@ -59,6 +60,7 @@
   "extensionChangelogVersions": {
     "{\"source\":\"npm:@tintinweb/pi-subagents\",\"scope\":\"user\"}": "0.26.3",
     "{\"source\":\"npm:@tintinweb/pi-tasks\",\"scope\":\"user\"}": "0.9.1",
-    "{\"source\":\"npm:pi-blackhole\",\"scope\":\"user\"}": "0.5.19"
+    "{\"source\":\"npm:pi-blackhole\",\"scope\":\"user\"}": "0.5.19",
+    "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.9.0"
   }
 }
