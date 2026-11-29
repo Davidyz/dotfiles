@@ -134,6 +134,115 @@
       "diagnosticsWaitMs": 2000,
       "initializationOptions": {},
       "settings": {}
+    },
+    {
+      "id": "texlab",
+      "enabled": true,
+      "include": [
+        "**/*.tex",
+        "**/*.bib"
+      ],
+      "rootMarkers": [
+        ".git",
+        ".latexmkrc",
+        "latexmkrc",
+        ".texlabroot",
+        "texlabroot",
+        "Tectonic.toml"
+      ],
+      "bin": "texlab",
+      "args": [],
+      "cwd": "{root}",
+      "languageIdByExtension": {
+        ".tex": "tex",
+        ".bib": "bib"
+      },
+      "startupTimeoutMs": 30000,
+      "diagnosticsWaitMs": 1500,
+      "initializationOptions": {},
+      "settings": {
+        "texlab": {
+          "chktex": {
+            "onEdit": false,
+            "onOpenAndSave": false
+          },
+          "diagnosticsDelay": 300,
+          "latexFormatter": "latexindent",
+          "bibtexFormatter": "texlab",
+          "formatterLineLength": 80,
+          "forwardSearch": {
+            "args": []
+          },
+          "latexindent": {
+            "modifyLineBreaks": false
+          },
+          "build": {
+            "onSave": false,
+            "forwardSearchAfter": false,
+            "executable": "latexmk",
+            "args": [
+              "-pdf",
+              "-interaction=nonstopmode",
+              "-synctex=1",
+              "%f"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "ltex-plus",
+      "enabled": true,
+      "include": [
+        "**/*.tex",
+        "**/*.md",
+        "**/*.txt"
+      ],
+      "rootMarkers": [
+        ".git"
+      ],
+      "bin": "ltex-ls-plus",
+      "args": [],
+      "cwd": "{root}",
+      "languageIdByExtension": {
+        "bib": "bibtex",
+        "pandoc": "markdown",
+        "plaintex": "tex",
+        "rnoweb": "rsweave",
+        "rst": "restructuredtext",
+        "tex": "latex",
+        "txt": "plaintext"
+      },
+      "startupTimeoutMs": 45000,
+      "diagnosticsWaitMs": 2000,
+      "initializationOptions": {},
+      "settings": {
+        "ltex": {
+          "enabled": [
+            "asciidoc",
+            "bib",
+            "context",
+            "gitcommit",
+            "html",
+            "markdown",
+            "org",
+            "pandoc",
+            "plaintex",
+            "quarto",
+            "mail",
+            "mdx",
+            "rmd",
+            "rnoweb",
+            "rst",
+            "tex",
+            "latex",
+            "text",
+            "typst",
+            "xhtml"
+          ],
+          "language": "en-GB"
+        }
+      }
     }
   ]
 }
