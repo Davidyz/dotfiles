@@ -20,7 +20,7 @@
   "lastChangelogVersion": "1.7.0",
   "theme": "catppuccin-latte-lavender/catppuccin-mocha-lavender",
   "defaultProvider": "llamacpp",
-  "defaultModel": "qwen3.6-35b-a3b-thinking",
+  "defaultModel": "qwen4-35b-a3b",
   "enableInstallTelemetry": false,
   "compaction": {
     "enabled": true,
@@ -50,7 +50,8 @@
     "tencent_token_plan/kimi-k3",
     "tencent_token_plan/deepseek/deepseek-v4-pro-0813",
     "tencent_token_plan/mimo-v2.6-flash",
-    "llamacpp/qwen3.6-35b-a3b-thinking"
+    "llamacpp/qwen3.6-35b-a3b-thinking",
+    "llamacpp/qwen4-35b-a3b"
   ],
   "cacheWarming": "idle",
   "followUpMode": "all",
