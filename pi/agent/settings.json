@@ -17,9 +17,8 @@
     "npm:pi-goal-x",
     "npm:pi-context-view"
   ],
-  "lastChangelogVersion": "1.7.0",
+  "lastChangelogVersion": "1.8.0",
   "theme": "catppuccin-latte-lavender/catppuccin-mocha-lavender",
-  "defaultProvider": "llamacpp",
   "defaultModel": "qwen4-35b-a3b",
   "enableInstallTelemetry": false,
   "compaction": {
@@ -30,6 +29,11 @@
   "hideThinkingBlock": true,
   "editorPaddingX": 1,
   "defaultThinkingLevel": "low",
+  "llamaSwap": {
+    "url": "http://zephyr-1.mullet-ide.ts.net:8080/",
+    "apiKey": "${LLAMACPP_API_KEY}",
+    "includeUnloaded": true
+  },
   "terminal": {
     "showTerminalProgress": true,
     "imageWidthCells": 60
@@ -50,8 +54,7 @@
     "tencent_token_plan/kimi-k3",
     "tencent_token_plan/deepseek/deepseek-v4-pro-0813",
     "tencent_token_plan/mimo-v2.6-flash",
-    "llamacpp/qwen3.6-35b-a3b-thinking",
-    "llamacpp/qwen4-35b-a3b"
+    "llama-swap/qwen4-35b-a3b"
   ],
   "cacheWarming": "idle",
   "followUpMode": "all",
@@ -63,5 +66,6 @@
     "{\"source\":\"npm:@tintinweb/pi-tasks\",\"scope\":\"user\"}": "0.9.1",
     "{\"source\":\"npm:pi-blackhole\",\"scope\":\"user\"}": "0.5.20",
     "{\"source\":\"npm:pi-context-view\",\"scope\":\"user\"}": "0.9.0"
-  }
+  },
+  "defaultProvider": "llama-swap"
 }
