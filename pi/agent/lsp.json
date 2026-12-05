@@ -29,7 +29,7 @@
       "settings": {}
     },
     {
-      "id": "pyrefly",
+      "id": "ty",
       "enabled": true,
       "include": [
         "**/*.py",
@@ -41,9 +41,9 @@
         "requirements.txt",
         "pyrightconfig.json"
       ],
-      "bin": "pyrefly",
+      "bin": "ty",
       "args": [
-        "lsp"
+        "server"
       ],
       "cwd": "{root}",
       "languageIdByExtension": {
