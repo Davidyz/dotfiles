@@ -195,6 +195,32 @@ function contextWindowOf(model: SwapModel): number {
   return typeof value === "number" && value > 0 ? value : DEFAULT_CONTEXT_WINDOW;
 }
 
+/** Deep-compare two model lists by id so we only notify when the catalog genuinely changed. */
+function catalogsEqual(
+  previous: readonly Record<string, unknown>[] | undefined,
+  next: readonly Record<string, unknown>[],
+): boolean {
+  if (!previous || previous.length !== next.length) return false;
+  const byId = new Map(previous.map((model) => [String(model.id), model]));
+  return next.every((model) => JSON.stringify(byId.get(String(model.id))) === JSON.stringify(model));
+}
+
+/**
+ * Reasoning-effort mapping is a passthrough: every pi thinking level maps to the same
+ * string sent to the server. "off" maps to "none" because some OpenAI-compatible servers
+ * reject an explicit "off" value. llama-swap doesn't expose per-model reasoning support
+ * yet, so all levels are offered unconditionally.
+ */
+const THINKING_LEVEL_PASSTHROUGH = {
+  off: "none",
+  minimal: "minimal",
+  low: "low",
+  medium: "medium",
+  high: "high",
+  xhigh: "xhigh",
+  max: "max",
+} as const;
+
 /** Map one llama-swap entry to a pi-ai chat model config. */
 function toModelConfig(model: SwapModel, serverUrl: string, providerId: string): Record<string, unknown> {
   const input = model.architecture?.input_modalities?.includes("image") ? ["text", "image"] : ["text"];
@@ -208,14 +234,15 @@ function toModelConfig(model: SwapModel, serverUrl: string, providerId: string):
     provider: providerId,
     api: "openai-completions",
     baseUrl: `${serverUrl}/v1`,
-    reasoning: false,
+    reasoning: true,
+    thinkingLevelMap: { ...THINKING_LEVEL_PASSTHROUGH },
     input,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow,
     maxTokens: contextWindow,
     compat: {
       supportsStore: false,
-      supportsReasoningEffort: false,
+      supportsReasoningEffort: true,
       supportsUsageInStreaming: true,
       supportsStrictMode: false,
       maxTokensField: "max_tokens",
@@ -332,13 +359,22 @@ export default function (pi: ExtensionAPI) {
       const mapped = catalog
         .filter((model) => model.id && isTextGenerator(model) && (includeUnloaded || model.status?.value === "loaded"))
         .map((model) => toModelConfig(model, url, providerId));
+      const changed = !catalogsEqual(context.stored?.models, mapped);
       lastRefreshAt = Date.now();
-      await context.publish({ persist: { models: mapped, checkedAt: lastRefreshAt } });
+      const published = await context.publish({ persist: { models: mapped, checkedAt: lastRefreshAt } });
+      // Only announce when the persisted catalog actually changed; stay silent otherwise.
+      if (changed && published && notifyCacheUpdate) {
+        notifyCacheUpdate(mapped.length);
+      }
       return mapped;
     },
   });
 
+  // Captured from session_start; refreshModels' context carries no UI channel. Refreshes that
+  // complete before session_start persist silently (there is no UI to notify yet).
+  let notifyCacheUpdate: ((count: number) => void) | undefined;
   pi.on("session_start", async (_event, ctx) => {
+    notifyCacheUpdate = (count) => ctx.ui.notify(`llama-swap: model catalog updated (${count} models)`, "info");
     const note = config.url || config.apiKey
       ? `llama-swap provider registered (${providerId})`
       : `llama-swap provider registered (${providerId}) at ${serverUrl}; set "llamaSwap" in settings.json or LLAMA_SWAP_URL/LLAMA_SWAP_API_KEY`;
