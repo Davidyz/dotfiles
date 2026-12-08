@@ -6,16 +6,13 @@
     "npm:@tintinweb/pi-subagents",
     "npm:@panzenbaby/pi-secure-extension",
     "npm:@milanglacier/pi-plan-mode",
-    "npm:pi-sidebar-tui",
     "npm:pi-notify-agent",
     "npm:pi-ask-user",
-    "npm:@tintinweb/pi-tasks",
-    "npm:pi-blackhole",
     "npm:@ff-labs/pi-fff",
     "npm:pi-undo-redo",
     "npm:pi-btw",
     "npm:pi-goal-x",
-    "npm:pi-context-view"
+    "npm:pi-context"
   ],
   "lastChangelogVersion": "1.8.0",
   "theme": "catppuccin-latte-lavender/catppuccin-mocha-lavender",
