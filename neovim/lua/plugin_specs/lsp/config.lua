@@ -35,10 +35,6 @@ return {
         table.insert(opts.automatic_enable.exclude, "emmylua_ls")
       end
 
-      if vim.fn.executable("ty") == 1 then
-        vim.list_extend(opts.automatic_enable.exclude, { "basedpyright", "pyrefly" })
-      end
-
       return opts
     end,
     cond = require("_utils").no_vscode,

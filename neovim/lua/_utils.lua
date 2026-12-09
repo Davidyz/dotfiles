@@ -264,7 +264,6 @@ M.codicons = {
 M.mason_packages = vim
   .iter({
     "actionlint",
-    "basedpyright",
     "bash-language-server",
     "clang-format",
     "clangd",
