@@ -16,7 +16,7 @@
     "cooldownHours": 0
   },
   "sessionFallback": true,
-  "tailBehavior": "unobserved",
+  "tailBehavior": "pi-default",
   "compactAfterRatio": 0.6,
   "dropperPressureThreshold": 0.3,
   "dropperPoolFullnessThreshold": 0.05
