@@ -12,9 +12,10 @@
     "npm:pi-undo-redo",
     "npm:pi-btw",
     "npm:pi-goal-x",
-    "npm:pi-context"
+    "npm:pi-context",
+    "npm:pi-blackhole"
   ],
-  "lastChangelogVersion": "1.9.1",
+  "lastChangelogVersion": "1.10.0",
   "theme": "catppuccin-latte-lavender/catppuccin-mocha-lavender",
   "defaultModel": "qwen4-35b-a3b",
   "enableInstallTelemetry": false,

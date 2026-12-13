@@ -1,15 +1,19 @@
 {
   "model": {
-    "thinking": "minimal"
+    "thinking": "low",
+    "cooldownHours": 0
   },
   "observerModel": {
-    "thinking": "minimal"
+    "thinking": "low",
+    "cooldownHours": 0
   },
   "reflectorModel": {
-    "thinking": "minimal"
+    "thinking": "low",
+    "cooldownHours": 0
   },
   "dropperModel": {
-    "thinking": "minimal"
+    "thinking": "low",
+    "cooldownHours": 0
   },
   "sessionFallback": true,
   "tailBehavior": "unobserved",
