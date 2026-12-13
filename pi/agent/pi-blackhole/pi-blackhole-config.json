@@ -17,5 +17,7 @@
   },
   "sessionFallback": true,
   "tailBehavior": "unobserved",
-  "compactAfterRatio": 0.6
+  "compactAfterRatio": 0.6,
+  "dropperPressureThreshold": 0.3,
+  "dropperPoolFullnessThreshold": 0.05
 }
