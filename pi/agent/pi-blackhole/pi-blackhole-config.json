@@ -19,5 +19,5 @@
   "tailBehavior": "pi-default",
   "compactAfterRatio": 0.6,
   "dropperPressureThreshold": 0.3,
-  "dropperPoolFullnessThreshold": 0.05
+  "dropperPoolFullnessThreshold": 0.1
 }
