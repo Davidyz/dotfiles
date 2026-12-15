@@ -1,18 +1,18 @@
 {
   "model": {
-    "thinking": "low",
+    "thinking": "off",
     "cooldownHours": 0
   },
   "observerModel": {
-    "thinking": "low",
+    "thinking": "off",
     "cooldownHours": 0
   },
   "reflectorModel": {
-    "thinking": "low",
+    "thinking": "off",
     "cooldownHours": 0
   },
   "dropperModel": {
-    "thinking": "low",
+    "thinking": "off",
     "cooldownHours": 0
   },
   "sessionFallback": true,
