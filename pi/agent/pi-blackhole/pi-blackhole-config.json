@@ -16,6 +16,7 @@
     "cooldownHours": 0
   },
   "sessionFallback": true,
+  "subagentMemory": "inherit",
   "tailBehavior": "pi-default",
   "compactAfterRatio": 0.6,
   "dropperPressureThreshold": 0.3,
