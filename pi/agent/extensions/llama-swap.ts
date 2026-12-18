@@ -23,6 +23,12 @@
  * Note: this is llama-swap, not llama.cpp. The built-in llama.cpp extension inspired the
  * refresh/persist pattern, but the /v1/models response shape differs (extra `meta.llamaswap`,
  * `status.value`, and `capabilities` fields; some entries carry no `architecture` at all).
+ *
+ * Reasoning support is discovered per model from the listing metadata llama-swap publishes
+ * (`reasoning`, `reasoning_options`, `capabilities.effort`/`capabilities.thinking`,
+ * `meta.llamaswap.reasoning`, `tags`, `supported_parameters`) and turned into pi's
+ * `reasoning` + `thinkingLevelMap` model fields. See collectReasoning()/buildThinkingLevelMap()
+ * for the name mapping.
  */
 
 import { readFileSync } from "node:fs";
@@ -41,21 +47,59 @@ interface SwapModelArchitecture {
   output_modalities?: string[];
 }
 
+/** OpenRouter-shaped reasoning block: `mandatory` means the model always reasons. */
+interface SwapReasoning {
+  mandatory?: boolean;
+  supported_efforts?: string[];
+}
+
+/** Vercel AI Gateway-shaped effort control. */
+interface SwapReasoningOption {
+  type?: string;
+  values?: string[];
+}
+
+/** One Anthropic-shaped capability flag, e.g. `capabilities.effort.high`. */
+interface SwapCapabilityFlag {
+  supported?: boolean;
+}
+
+interface SwapCapabilities {
+  /**
+   * Anthropic-shaped per-level effort support. llama-swap only emits the keys
+   * low/medium/high/max/xhigh here — there is no "minimal" entry — so treat the
+   * presence of `supported: true` on a level as the signal, not the key set.
+   */
+  effort?: { supported?: boolean; [level: string]: SwapCapabilityFlag | boolean | undefined };
+  thinking?: {
+    supported?: boolean;
+    types?: Record<string, SwapCapabilityFlag | undefined>;
+  };
+  reasoning?: boolean | { supported?: boolean; efforts?: string[]; reasoning_efforts?: string[] };
+  reasoning_efforts?: string[];
+}
+
 interface SwapModel {
   id: string;
   object?: string;
   created?: number;
   owned_by?: string;
   architecture?: SwapModelArchitecture;
+  capabilities?: SwapCapabilities;
   supported_parameters?: string[];
   context_length?: number;
   context_window?: number;
+  reasoning?: SwapReasoning;
+  reasoning_options?: SwapReasoningOption[];
+  tags?: string[];
   meta?: {
     llamaswap?: {
       modelID?: string;
       type?: string;
       aliases?: string[];
       upstream?: string;
+      reasoning?: { supported?: boolean; efforts?: string[] };
+      reasoning_efforts?: string[];
     };
     n_ctx?: number;
   };
@@ -205,21 +249,226 @@ function catalogsEqual(
   return next.every((model) => JSON.stringify(byId.get(String(model.id))) === JSON.stringify(model));
 }
 
+// ---------------------------------------------------------------------------
+// Reasoning capability mapping: llama-swap listing metadata -> pi model fields
+// ---------------------------------------------------------------------------
+
+/** pi's thinking levels, in ascending order (pi's ModelThinkingLevel). */
+const PI_THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+type PiThinkingLevel = (typeof PI_THINKING_LEVELS)[number];
+
 /**
- * Reasoning-effort mapping is a passthrough: every pi thinking level maps to the same
- * string sent to the server. "off" maps to "none" because some OpenAI-compatible servers
- * reject an explicit "off" value. llama-swap doesn't expose per-model reasoning support
- * yet, so all levels are offered unconditionally.
+ * Effort names that mean "no reasoning" on the wire. llama-swap (following OpenRouter)
+ * spells it "none", while pi calls the level "off"; Anthropic-shaped listings say
+ * "disabled". All of them normalize to pi's "off".
  */
-const THINKING_LEVEL_PASSTHROUGH = {
-  off: "none",
+const OFF_ALIASES = new Set(["none", "off", "disabled", "disable", "no_think"]);
+
+/** Wire string a server uses for "reasoning off"; pi sends this value, not "off". */
+const OFF_WIRE_VALUE = "none";
+
+/**
+ * Fallback for models whose listing carries no reasoning metadata at all: offer every pi
+ * level and send the level name unchanged, except "off" which goes out as "none" because
+ * OpenAI-compatible servers reject a literal "off". Models that do advertise levels get an
+ * exact map from buildThinkingLevelMap() instead.
+ */
+const THINKING_LEVEL_PASSTHROUGH: Record<string, string> = {
+  off: OFF_WIRE_VALUE,
   minimal: "minimal",
   low: "low",
   medium: "medium",
   high: "high",
   xhigh: "xhigh",
   max: "max",
-} as const;
+};
+
+/** Normalize one advertised effort name to a pi thinking level, or undefined if unknown. */
+function toPiThinkingLevel(value: unknown): PiThinkingLevel | undefined {
+  if (typeof value !== "string") return undefined;
+  const name = value.trim().toLowerCase();
+  if (!name) return undefined;
+  if (OFF_ALIASES.has(name)) return "off";
+  return (PI_THINKING_LEVELS as readonly string[]).includes(name) ? (name as PiThinkingLevel) : undefined;
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+interface ReasoningInfo {
+  /**
+   * Whether the listing said anything at all about reasoning. llama-swap omits every
+   * reasoning field for models it cannot classify, so "no metadata" must not be read as
+   * "no reasoning" — those models keep the permissive passthrough mapping.
+   */
+  known: boolean;
+  /** Whether the model reasons at all. */
+  supported: boolean;
+  /** Whether reasoning is mandatory, i.e. cannot be turned off. */
+  mandatory: boolean;
+  /**
+   * Whether `capabilities.thinking.types.disabled` explicitly says reasoning can be
+   * switched off.
+   */
+  disableable: boolean | undefined;
+  /**
+   * Whether an OpenRouter-style `supported_efforts` list was published. Only that shape
+   * enumerates "none", so its omission is meaningful; the Anthropic-shaped effort block
+   * structurally has no "none" key and must not be read as "off unavailable".
+   */
+  effortListExplicit: boolean;
+  /** Advertised levels keyed by pi level, valued with the exact wire spelling. */
+  levels: Map<PiThinkingLevel, string>;
+  /**
+   * True when at least one advertised name mapped to a pi level, i.e. the listing really
+   * enumerated efforts rather than only flipping a support flag. Absence of a level in
+   * such a list means "unsupported" (null); absence without a list means "unknown".
+   */
+  hasLevelList: boolean;
+}
+
+/**
+ * Collect reasoning metadata from every shape llama-swap may publish. The shapes are
+ * redundant copies of the same capability, so union them; a level is offered only when
+ * some shape advertises it.
+ */
+function collectReasoning(model: SwapModel): ReasoningInfo {
+  const levels = new Map<PiThinkingLevel, string>();
+  let known = false;
+  let supported = false;
+  let mandatory = false;
+  let disableable: boolean | undefined;
+  let effortListExplicit = false;
+
+  const addEfforts = (values: unknown) => {
+    for (const value of stringList(values)) {
+      const level = toPiThinkingLevel(value);
+      // Keep the server's own spelling so we send back exactly what it advertised.
+      if (level && !levels.has(level)) levels.set(level, value.trim());
+    }
+  };
+
+  // OpenRouter shape.
+  if (model.reasoning) {
+    known = true;
+    supported = true;
+    mandatory = model.reasoning.mandatory === true;
+    effortListExplicit = stringList(model.reasoning.supported_efforts).length > 0;
+    addEfforts(model.reasoning.supported_efforts);
+  }
+  // Vercel AI Gateway shape.
+  for (const option of model.reasoning_options ?? []) {
+    if (option?.type !== "effort") continue;
+    known = true;
+    supported = true;
+    addEfforts(option.values);
+  }
+  // llama-swap's own metadata block.
+  const swapReasoning = model.meta?.llamaswap?.reasoning;
+  if (swapReasoning) known = true;
+  if (swapReasoning?.supported === true) supported = true;
+  addEfforts(swapReasoning?.efforts);
+  addEfforts(model.meta?.llamaswap?.reasoning_efforts);
+
+  // Anthropic-shaped capabilities.
+  const capabilities = model.capabilities;
+  const effortCaps = capabilities?.effort;
+  if (effortCaps) known = true;
+  if (effortCaps?.supported === true) supported = true;
+  if (effortCaps) {
+    for (const [key, value] of Object.entries(effortCaps)) {
+      if (key === "supported" || typeof value !== "object" || value === null || value.supported !== true) continue;
+      const level = toPiThinkingLevel(key);
+      if (!level || levels.has(level)) continue;
+      levels.set(level, key);
+    }
+  }
+  const thinkingCaps = capabilities?.thinking;
+  if (thinkingCaps) known = true;
+  if (thinkingCaps?.supported === true) supported = true;
+  // `thinking.types.disabled` mirrors `reasoning.mandatory` from the other direction.
+  const disabledSupported = thinkingCaps?.types?.disabled?.supported;
+  if (typeof disabledSupported === "boolean") {
+    disableable = disabledSupported;
+    if (!disabledSupported) mandatory = true;
+  }
+  const capabilitiesReasoning = capabilities?.reasoning;
+  if (capabilitiesReasoning !== undefined) known = true;
+  if (capabilitiesReasoning === true) supported = true;
+  else if (typeof capabilitiesReasoning === "object" && capabilitiesReasoning !== null) {
+    if (capabilitiesReasoning.supported === true) supported = true;
+    addEfforts(capabilitiesReasoning.efforts);
+    addEfforts(capabilitiesReasoning.reasoning_efforts);
+  }
+  if (capabilities?.reasoning_efforts !== undefined) known = true;
+  addEfforts(capabilities?.reasoning_efforts);
+
+  // Generic hints.
+  if ((model.tags ?? []).some((tag) => typeof tag === "string" && tag.trim().toLowerCase() === "reasoning")) {
+    known = true;
+    supported = true;
+  }
+  if ((model.supported_parameters ?? []).some((param) => typeof param === "string" && /^(reasoning|reasoning_effort)$/i.test(param.trim()))) {
+    known = true;
+    supported = true;
+  }
+  if (levels.size > 0) {
+    known = true;
+    supported = true;
+  }
+
+  // A list that yielded nothing recognizable carries no level information.
+  const hasLevelList = levels.size > 0;
+
+  return {
+    known,
+    supported,
+    mandatory,
+    disableable,
+    effortListExplicit: effortListExplicit && hasLevelList,
+    levels,
+    hasLevelList,
+  };
+}
+
+/**
+ * Build pi's `thinkingLevelMap` from the advertised levels.
+ *
+ * Name mapping: pi's "off" level is spelled "none" on the wire (llama-swap/OpenRouter),
+ * "disabled" in Anthropic-shaped listings; we echo whichever spelling the server used and
+ * fall back to "none". Every other level keeps its own name.
+ *
+ * Unsupported levels are set to null so pi hides them instead of sending a value the
+ * server would reject. When the server publishes no effort list at all we leave the
+ * middle levels undefined (pi's defaults) and only pin "off". Returns undefined when the
+ * listing said nothing about reasoning, or when reasoning is unsupported; the caller then
+ * uses THINKING_LEVEL_PASSTHROUGH or omits the map.
+ */
+function buildThinkingLevelMap(info: ReasoningInfo): Record<string, string | null> | undefined {
+  if (!info.known) return undefined; // caller falls back to the passthrough map
+  if (!info.supported) return undefined;
+  const map: Record<string, string | null> = {};
+  for (const level of PI_THINKING_LEVELS) {
+    const wire = info.levels.get(level);
+    if (level === "off") {
+      if (wire !== undefined) map.off = wire; // echo the server's spelling verbatim
+      else if (info.mandatory || info.disableable === false) map.off = null;
+      else if (info.effortListExplicit) map.off = null; // list published without "none"
+      else map.off = OFF_WIRE_VALUE; // nothing says "off" is unavailable
+      continue;
+    }
+    if (wire !== undefined) {
+      // Echo the server's own spelling back verbatim.
+      map[level] = wire;
+    } else if (info.hasLevelList) {
+      map[level] = null;
+    }
+    // Without an effort list the remaining levels stay undefined: pi falls back to its
+    // defaults and sends the level name unchanged.
+  }
+  return map;
+}
 
 /** Map one llama-swap entry to a pi-ai chat model config. */
 function toModelConfig(model: SwapModel, serverUrl: string, providerId: string): Record<string, unknown> {
@@ -227,6 +476,12 @@ function toModelConfig(model: SwapModel, serverUrl: string, providerId: string):
   const contextWindow = contextWindowOf(model);
   const loaded = model.status?.value === "loaded";
   const loadedNote = loaded ? " (loaded)" : "";
+  const reasoning = collectReasoning(model);
+  // No reasoning metadata at all: keep offering every level (previous behavior) rather
+  // than guessing that an unadvertised model cannot reason.
+  const reasoningSupported = reasoning.known ? reasoning.supported : true;
+  const thinkingLevelMap =
+    buildThinkingLevelMap(reasoning) ?? (reasoningSupported ? { ...THINKING_LEVEL_PASSTHROUGH } : undefined);
 
   return {
     id: model.id,
@@ -234,15 +489,16 @@ function toModelConfig(model: SwapModel, serverUrl: string, providerId: string):
     provider: providerId,
     api: "openai-completions",
     baseUrl: `${serverUrl}/v1`,
-    reasoning: true,
-    thinkingLevelMap: { ...THINKING_LEVEL_PASSTHROUGH },
+    reasoning: reasoningSupported,
+    ...(thinkingLevelMap ? { thinkingLevelMap } : {}),
     input,
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow,
     maxTokens: contextWindow,
     compat: {
       supportsStore: false,
-      supportsReasoningEffort: true,
+      // Only send reasoning_effort to servers that actually advertised effort support.
+      supportsReasoningEffort: reasoningSupported,
       supportsUsageInStreaming: true,
       supportsStrictMode: false,
       maxTokensField: "max_tokens",
