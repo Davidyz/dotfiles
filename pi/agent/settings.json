@@ -13,9 +13,10 @@
     "npm:pi-btw",
     "npm:pi-goal-x",
     "npm:pi-context",
-    "npm:pi-blackhole"
+    "npm:pi-blackhole",
+    "npm:pi-sandbox"
   ],
-  "lastChangelogVersion": "1.10.0",
+  "lastChangelogVersion": "1.11.0",
   "theme": "catppuccin-latte-lavender/catppuccin-mocha-lavender",
   "defaultModel": "qwen4-35b-a3b",
   "enableInstallTelemetry": false,
